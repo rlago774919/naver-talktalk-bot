@@ -9,9 +9,6 @@ logger = logging.getLogger("uvicorn.error")
 NAVER_TALK_API_KEY = os.environ.get("NAVER_TALK_API_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NAVER_TALK_SEND_URL = "https://gw.talk.naver.com/chatbot/v1/event"
-    os.environ.get("NAVER_TALK_SEND_URL", "").strip()
-    or "https://gw.partner.talk.naver.com/chatbot/v1/send"
-)
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
 
 HANDOFF_KEYWORDS = ("가격", "비용", "견적", "진단", "예약", "취소", "환불", "상담원")
