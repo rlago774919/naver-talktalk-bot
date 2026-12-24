@@ -8,7 +8,7 @@ logger = logging.getLogger("uvicorn.error")
 
 NAVER_TALK_API_KEY = os.environ.get("NAVER_TALK_API_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-NAVER_TALK_SEND_URL = (
+NAVER_TALK_SEND_URL = "https://gw.talk.naver.com/chatbot/v1/event"
     os.environ.get("NAVER_TALK_SEND_URL", "").strip()
     or "https://gw.partner.talk.naver.com/chatbot/v1/send"
 )
