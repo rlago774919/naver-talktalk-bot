@@ -1,3 +1,4 @@
+print("[PAYLOAD]", payload)
 import os
 from fastapi import BackgroundTasks, FastAPI, Request
 import httpx
