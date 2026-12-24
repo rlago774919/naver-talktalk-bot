@@ -1,3 +1,3 @@
 from fastapi import BackgroundTasks, FastAPI, Request
 
-app = FastAPI()
+@app.post("/webhook/naver-talktalk")
