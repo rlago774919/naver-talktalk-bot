@@ -64,7 +64,6 @@ async def send_talktalk_message(user_id: str, text: str) -> None:
         res = await client.post(
             NAVER_TALK_SEND_URL,
             headers={
-                 headers={
                 "Authorization": NAVER_TALK_API_KEY,
                 "Content-Type": "application/json;charset=UTF-8",
             },
