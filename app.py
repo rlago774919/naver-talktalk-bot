@@ -1,4 +1,3 @@
-print("[PAYLOAD]", payload)
 import os
 from fastapi import BackgroundTasks, FastAPI, Request
 import httpx
@@ -67,6 +66,7 @@ async def send_talktalk_message(user_id: str, text: str) -> None:
 
 
 async def process_webhook(payload: dict) -> None:
+    print("[PAYLOAD]", payload)
     event = payload.get("event")
     if event != "send":
         return
