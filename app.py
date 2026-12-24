@@ -46,10 +46,11 @@ async def generate_reply(user_text: str) -> str:
 
 async def send_talktalk_message(user_id: str, text: str) -> None:
     if not NAVER_TALK_API_KEY or not user_id:
+        print("[WARN] Missing NAVER_TALK_API_KEY or user_id")
         return
 
     async with httpx.AsyncClient(timeout=15.0) as client:
-        await client.post(
+        res = await client.post(
             "https://gw.partner.talk.naver.com/chatbot/v1/send",
             headers={
                 "Authorization": f"Bearer {NAVER_TALK_API_KEY}",
@@ -58,10 +59,10 @@ async def send_talktalk_message(user_id: str, text: str) -> None:
             json={
                 "event": "send",
                 "user": user_id,
-                "options": {"use Tief": False},
                 "textContent": {"text": text},
             },
         )
+        print(f"[NAVER SEND] status={res.status_code} body={res.text}")
 
 
 async def process_webhook(payload: dict) -> None:
