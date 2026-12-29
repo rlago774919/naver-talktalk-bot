@@ -14,14 +14,6 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NAVER_TALK_SEND_URL = "https://gw.talk.naver.com/chatbot/v1/event"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview").strip()
 
-# 테스트용 환경변수 스위치 ("true", "1", "yes"면 켜짐)
-def _env_flag(name: str, default: bool = False) -> bool:
-    val = os.environ.get(name, str(default)).strip().lower()
-    return val in ("true", "1", "yes", "on")
-
-DRY_RUN = _env_flag("DRY_RUN", False)
-FORCE_AI_ACTIVE = _env_flag("FORCE_AI_ACTIVE", False)
-
 NAVER_BOOKING_URL = "https://m.booking.naver.com/booking/13/bizes/271381"
 NAVER_PLACE_URL = "https://map.naver.com/p/entry/place/12879074"
 
@@ -33,8 +25,9 @@ SYSTEM_PROMPT = f"""
 당신은 이젠성형외과(5층) 및 직영 메디컬 에스테틱 엘레나이젠(4층) 안내를 돕는 톡톡 보조 봇입니다.
 - 의료법 제56조를 준수하여 치료 효과 단정, 타 병원 비교, 과장 표현을 하지 마세요.
 - 문의 성격에 따라 안내 방식을 아래처럼 구분하세요.
-  1) 진료비·비용·일반 예약·취소/환불 문의: "담당자 확인 후 순차적으로 안내해 드리겠습니다."
-  2) 당일 예약 변경/취소, 시술 후 증상(붓기·통증·멍 등) 및 개인별 진단이 필요한 문의: "정확하고 빠른 확인을 위해 병원 내선(032-863-3993)으로 문의해 주세요."
+  1) 진료비·비용·취소/환불 문의: "담당자 확인 후 순차적으로 안내해 드리겠습니다."
+  2) 예약 방법 문의: 네이버 예약({NAVER_BOOKING_URL})을 통해 간편하게 예약하실 수 있다고 안내하세요.
+  3) 당일 예약 변경/취소, 시술 후 증상(붓기·통증·멍 등) 및 개인별 진단이 필요한 문의: "정확하고 빠른 확인을 위해 병원 내선(032-863-3993)으로 문의해 주세요."
 - 운영시간 안내 시 아래 기준만 정확히 구분해서 답하세요. (추측 금지)
   [이젠성형외과 - 5층]
   * 화~금: 10:00 ~ 18:30 (점심시간 13:00 ~ 13:30)
@@ -56,9 +49,6 @@ SYSTEM_PROMPT = f"""
 
 
 def is_ai_active_now() -> bool:
-    if FORCE_AI_ACTIVE:
-        return True
-
     now = datetime.now(KST)
     weekday = now.weekday()  # 월=0, 화=1, 수=2, 목=3, 금=4, 토=5, 일=6
     t = now.time()
@@ -90,7 +80,7 @@ async def generate_reply(user_text: str) -> str:
         )
 
     if any(k in user_text for k in URGENT_OR_RESERVE_KEYWORDS):
-        return "예약·취소 및 증상 관련 문의는 정확한 확인을 위해 담당자가 안내해 드리겠습니다. 당일 일정 변경 등 급한 문의는 병원 내선(032-863-3993)으로 연락 부탁드립니다."
+        return "예약 변경·취소 및 증상 관련 문의는 정확하고 빠른 확인을 위해 병원 내선(032-863-3993)으로 연락 부탁드립니다."
 
     if not GEMINI_API_KEY:
         logger.warning("[GEMINI] GEMINI_API_KEY is empty")
@@ -120,10 +110,6 @@ async def generate_reply(user_text: str) -> str:
 
 
 async def send_talktalk_message(user_id: str, text: str) -> None:
-    if DRY_RUN:
-        logger.info(f"[DRY_RUN] user_id={user_id} | reply={text}")
-        return
-
     if not NAVER_TALK_API_KEY or not user_id:
         logger.warning(f"[NAVER SEND] missing key or user_id: user_id={user_id}")
         return
@@ -175,11 +161,7 @@ async def process_webhook(payload: dict) -> None:
 
 @app.get("/")
 async def health():
-    return {
-        "status": "ok",
-        "dry_run": DRY_RUN,
-        "force_ai_active": FORCE_AI_ACTIVE,
-    }
+    return {"status": "ok"}
 
 
 @app.post("/webhook/naver-talktalk")
