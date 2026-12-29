@@ -98,14 +98,14 @@ async def process_webhook(payload: dict) -> None:
         return
 
     if not is_ai_active_now():
-        logger.info("[AI SKIP] outside active hours (19:00 ~ 09:30 KST)")
-        reply = "현재는 상담 운영 시간입니다. 잠시만 기다려 주시면 상담원이 순차적으로 안내해 드릴게요."
-    else:
-        try:
-            reply = await generate_reply(user_text)
-        except Exception as e:
-            logger.error(f"[GEMINI ERR] {repr(e)}")
-            reply = "일시적인 오류가 발생했습니다. 상담원 연결을 이용해 주세요."
+        logger.info("[AI SKIP] business hours silent mode (09:30 ~ 19:00 KST)")
+        return
+
+    try:
+        reply = await generate_reply(user_text)
+    except Exception as e:
+        logger.error(f"[GEMINI ERR] {repr(e)}")
+        reply = "일시적인 오류가 발생했습니다. 상담원 연결을 이용해 주세요."
 
     try:
         await send_talktalk_message(user_id, reply)
