@@ -1,3 +1,4 @@
+from datetime import datetime, time, timedelta, timezone
 import logging
 import os
 from fastapi import BackgroundTasks, FastAPI, Request
@@ -6,10 +7,14 @@ import httpx
 app = FastAPI()
 logger = logging.getLogger("uvicorn.error")
 
+KST = timezone(timedelta(hours=9))
+AI_START_TIME = time(19, 0)   # 19:00부터 작동
+AI_END_TIME = time(9, 30)     # 익일 09:30까지 작동
+
 NAVER_TALK_API_KEY = os.environ.get("NAVER_TALK_API_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NAVER_TALK_SEND_URL = "https://gw.talk.naver.com/chatbot/v1/event"
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview").strip()
 
 HANDOFF_KEYWORDS = ("가격", "비용", "견적", "진단", "예약", "취소", "환불", "상담원")
 
@@ -19,6 +24,12 @@ SYSTEM_PROMPT = """
 - 진료비·개인별 진단·예약 변경/취소는 반드시 상담원 연결이 필요하다고 안내하세요.
 - 답변은 짧고 정중하게 작성하세요.
 """.strip()
+
+
+def is_ai_active_now() -> bool:
+    now_kst = datetime.now(KST).time()
+    # 자정을 걸치는 구간(19:00 ~ 익일 09:30)
+    return now_kst >= AI_START_TIME or now_kst < AI_END_TIME
 
 
 async def generate_reply(user_text: str) -> str:
@@ -86,11 +97,15 @@ async def process_webhook(payload: dict) -> None:
         logger.info("[SKIP] empty user_text")
         return
 
-    try:
-        reply = await generate_reply(user_text)
-    except Exception as e:
-        logger.error(f"[GEMINI ERR] {repr(e)}")
-        reply = "일시적인 오류가 발생했습니다. 상담원 연결을 이용해 주세요."
+    if not is_ai_active_now():
+        logger.info("[AI SKIP] outside active hours (19:00 ~ 09:30 KST)")
+        reply = "현재는 상담 운영 시간입니다. 잠시만 기다려 주시면 상담원이 순차적으로 안내해 드릴게요."
+    else:
+        try:
+            reply = await generate_reply(user_text)
+        except Exception as e:
+            logger.error(f"[GEMINI ERR] {repr(e)}")
+            reply = "일시적인 오류가 발생했습니다. 상담원 연결을 이용해 주세요."
 
     try:
         await send_talktalk_message(user_id, reply)
