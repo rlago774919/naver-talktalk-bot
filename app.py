@@ -14,22 +14,51 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 NAVER_TALK_SEND_URL = "https://gw.talk.naver.com/chatbot/v1/event"
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3-flash-preview").strip()
 
-HANDOFF_KEYWORDS = ("가격", "비용", "견적", "진단", "예약", "취소", "환불", "상담원")
+# 테스트용 환경변수 스위치 ("true", "1", "yes"면 켜짐)
+def _env_flag(name: str, default: bool = False) -> bool:
+    val = os.environ.get(name, str(default)).strip().lower()
+    return val in ("true", "1", "yes", "on")
 
-SYSTEM_PROMPT = """
-당신은 이젠성형외과 및 엘레나이젠 안내를 돕는 톡톡 보조 봇입니다.
+DRY_RUN = _env_flag("DRY_RUN", False)
+FORCE_AI_ACTIVE = _env_flag("FORCE_AI_ACTIVE", False)
+
+NAVER_BOOKING_URL = "https://m.booking.naver.com/booking/13/bizes/271381"
+NAVER_PLACE_URL = "https://map.naver.com/p/entry/place/12879074"
+
+PRICE_KEYWORDS = ("가격", "비용", "견적", "얼마")
+RESERVE_GUIDE_KEYWORDS = ("예약방법", "예약 방법", "예약어떻게", "예약 어떻게", "예약하")
+URGENT_OR_RESERVE_KEYWORDS = ("진단", "취소", "환불", "당일", "붓기", "통증", "상담원", "변경")
+
+SYSTEM_PROMPT = f"""
+당신은 이젠성형외과(5층) 및 직영 메디컬 에스테틱 엘레나이젠(4층) 안내를 돕는 톡톡 보조 봇입니다.
 - 의료법 제56조를 준수하여 치료 효과 단정, 타 병원 비교, 과장 표현을 하지 마세요.
-- 진료비·개인별 진단·예약 변경/취소는 반드시 상담원 연결이 필요하다고 안내하세요.
-- 운영시간 안내 시 아래 기준만 정확히 답하세요. (추측 금지)
+- 문의 성격에 따라 안내 방식을 아래처럼 구분하세요.
+  1) 진료비·비용·일반 예약·취소/환불 문의: "담당자 확인 후 순차적으로 안내해 드리겠습니다."
+  2) 당일 예약 변경/취소, 시술 후 증상(붓기·통증·멍 등) 및 개인별 진단이 필요한 문의: "정확하고 빠른 확인을 위해 병원 내선(032-863-3993)으로 문의해 주세요."
+- 운영시간 안내 시 아래 기준만 정확히 구분해서 답하세요. (추측 금지)
+  [이젠성형외과 - 5층]
   * 화~금: 10:00 ~ 18:30 (점심시간 13:00 ~ 13:30)
   * 토요일: 10:00 ~ 16:00 (점심시간 없음)
   * 일·월요일, 공휴일: 휴무
-- 진료 일정은 변동될 수 있으니 정확한 예약·방문 확인은 상담원 연결을 안내하세요.
+  [엘레나이젠 - 4층]
+  * 화~금: 11:00 ~ 20:00 (점심시간 13:00 ~ 14:00)
+  * 토요일: 11:00 ~ 17:00 (점심시간 없음)
+  * 일·월요일, 공휴일: 휴무
+- 기본 이용 정보는 아래 내용만 정확히 안내하세요. (추측 금지)
+  * 대표번호(내선): 032-863-3993
+  * 위치: 인천광역시 남동구 남동대로 899 이젠성형외과빌딩 (간석오거리역 5번 출구 도보 5분)
+  * 주차: 건물 옆 전용 야외주차장 무료 이용 가능
+  * 네이버 예약: {NAVER_BOOKING_URL}
+  * 네이버 지도(플레이스): {NAVER_PLACE_URL}
+- 진료 및 관리 일정은 변동될 수 있음을 함께 안내하세요.
 - 답변은 짧고 정중하게 작성하세요.
 """.strip()
 
 
 def is_ai_active_now() -> bool:
+    if FORCE_AI_ACTIVE:
+        return True
+
     now = datetime.now(KST)
     weekday = now.weekday()  # 월=0, 화=1, 수=2, 목=3, 금=4, 토=5, 일=6
     t = now.time()
@@ -50,12 +79,22 @@ def is_ai_active_now() -> bool:
 
 
 async def generate_reply(user_text: str) -> str:
-    if any(k in user_text for k in HANDOFF_KEYWORDS):
-        return "문의하신 내용은 정확한 확인을 위해 상담원에게 연결해 드릴게요. 잠시만 기다려 주세요."
+    if any(k in user_text for k in PRICE_KEYWORDS):
+        return "비용 안내 및 자세한 상담은 담당자 확인 후 순차적으로 답변드리겠습니다."
+
+    if any(k in user_text for k in RESERVE_GUIDE_KEYWORDS):
+        return (
+            "네이버 예약을 통해 간편하게 예약하실 수 있습니다.\n"
+            f"예약 링크: {NAVER_BOOKING_URL}\n"
+            "예약 변경·취소 및 당일 예약 등 빠른 확인이 필요한 문의는 병원 내선(032-863-3993)으로 연락 부탁드립니다."
+        )
+
+    if any(k in user_text for k in URGENT_OR_RESERVE_KEYWORDS):
+        return "예약·취소 및 증상 관련 문의는 정확한 확인을 위해 담당자가 안내해 드리겠습니다. 당일 일정 변경 등 급한 문의는 병원 내선(032-863-3993)으로 연락 부탁드립니다."
 
     if not GEMINI_API_KEY:
         logger.warning("[GEMINI] GEMINI_API_KEY is empty")
-        return "현재 AI 설정 확인 중입니다. 상담원 연결을 이용해 주세요."
+        return "현재 AI 설정 확인 중입니다. 담당자 확인 후 안내해 드리겠습니다."
 
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
     async with httpx.AsyncClient(timeout=25.0) as client:
@@ -81,6 +120,10 @@ async def generate_reply(user_text: str) -> str:
 
 
 async def send_talktalk_message(user_id: str, text: str) -> None:
+    if DRY_RUN:
+        logger.info(f"[DRY_RUN] user_id={user_id} | reply={text}")
+        return
+
     if not NAVER_TALK_API_KEY or not user_id:
         logger.warning(f"[NAVER SEND] missing key or user_id: user_id={user_id}")
         return
@@ -115,14 +158,14 @@ async def process_webhook(payload: dict) -> None:
         return
 
     if not is_ai_active_now():
-        logger.info("[AI SKIP] business hours silent mode (09:30 ~ 19:00 KST)")
+        logger.info("[AI SKIP] business hours silent mode")
         return
 
     try:
         reply = await generate_reply(user_text)
     except Exception as e:
         logger.error(f"[GEMINI ERR] {repr(e)}")
-        reply = "일시적인 오류가 발생했습니다. 상담원 연결을 이용해 주세요."
+        reply = "일시적인 오류가 발생했습니다. 잠시 후 다시 문의하시거나 병원 내선(032-863-3993)으로 연락 부탁드립니다."
 
     try:
         await send_talktalk_message(user_id, reply)
@@ -132,7 +175,11 @@ async def process_webhook(payload: dict) -> None:
 
 @app.get("/")
 async def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "dry_run": DRY_RUN,
+        "force_ai_active": FORCE_AI_ACTIVE,
+    }
 
 
 @app.post("/webhook/naver-talktalk")
