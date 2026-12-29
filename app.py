@@ -8,8 +8,6 @@ app = FastAPI()
 logger = logging.getLogger("uvicorn.error")
 
 KST = timezone(timedelta(hours=9))
-AI_START_TIME = time(19, 0)   # 19:00부터 작동
-AI_END_TIME = time(9, 30)     # 익일 09:30까지 작동
 
 NAVER_TALK_API_KEY = os.environ.get("NAVER_TALK_API_KEY", "").strip()
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -22,14 +20,33 @@ SYSTEM_PROMPT = """
 당신은 이젠성형외과 및 엘레나이젠 안내를 돕는 톡톡 보조 봇입니다.
 - 의료법 제56조를 준수하여 치료 효과 단정, 타 병원 비교, 과장 표현을 하지 마세요.
 - 진료비·개인별 진단·예약 변경/취소는 반드시 상담원 연결이 필요하다고 안내하세요.
+- 운영시간 안내 시 아래 기준만 정확히 답하세요. (추측 금지)
+  * 화~금: 10:00 ~ 18:30 (점심시간 13:00 ~ 13:30)
+  * 토요일: 10:00 ~ 16:00 (점심시간 없음)
+  * 일·월요일, 공휴일: 휴무
+- 진료 일정은 변동될 수 있으니 정확한 예약·방문 확인은 상담원 연결을 안내하세요.
 - 답변은 짧고 정중하게 작성하세요.
 """.strip()
 
 
 def is_ai_active_now() -> bool:
-    now_kst = datetime.now(KST).time()
-    # 자정을 걸치는 구간(19:00 ~ 익일 09:30)
-    return now_kst >= AI_START_TIME or now_kst < AI_END_TIME
+    now = datetime.now(KST)
+    weekday = now.weekday()  # 월=0, 화=1, 수=2, 목=3, 금=4, 토=5, 일=6
+    t = now.time()
+
+    # 화~금 (1~4)
+    if weekday in (1, 2, 3, 4):
+        in_morning = time(10, 0) <= t < time(13, 0)
+        in_afternoon = time(13, 30) <= t < time(18, 30)
+        return not (in_morning or in_afternoon)
+
+    # 토요일 (5) - 점심시간 없음
+    if weekday == 5:
+        in_saturday = time(10, 0) <= t < time(16, 0)
+        return not in_saturday
+
+    # 일요일(6), 월요일(0) - 휴무이므로 하루 종일 AI 작동
+    return True
 
 
 async def generate_reply(user_text: str) -> str:
